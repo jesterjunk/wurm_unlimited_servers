@@ -1,8 +1,10 @@
 # Wurm Unlimited Servers
 
-A read-only, automated directory and permanent archive of publicly discoverable Wurm Unlimited servers. No accounts, submissions, voting, advertisements, owner claims, owner descriptions, analytics, or backend. Searching, filtering and sorting happen entirely in the visitor's browser.
+A read-only, automated directory and permanent archive of publicly discoverable Wurm Unlimited servers.
 
 Website: <https://jesterjunk.github.io/wurm_unlimited_servers/>
+
+<!--
 
 ## Install on GitHub Pages
 
@@ -82,5 +84,9 @@ Original project code is licensed under **GNU Affero General Public License v3.0
 - [python-a2s](https://github.com/Yepoleb/python-a2s)
 - [DB-IP Country Lite](https://db-ip.com/db/download/ip-to-country-lite), CC BY 4.0; [attribution license](https://creativecommons.org/licenses/by/4.0/)
 - [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+
+-->
+
+<hr>
 
 Unofficial independent community project; not affiliated with or endorsed by Wurm Unlimited, its developers, Valve, Steam or Listforge.
