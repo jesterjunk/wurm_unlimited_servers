@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Independent, automated Wurm Unlimited server directory and historical archive.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Wurm Unlimited Servers</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap"><div class="eyebrow">INDEPENDENT SERVER ARCHIVE</div><h1>Wurm Unlimited Servers</h1><p>Public servers, live observations, permanent history.</p><div id="updated" class="muted" aria-live="polite">Loading archive…</div></div></header>
+<main class="wrap">
+  <section aria-label="Archive totals" class="metrics">
+    <div><span>Ever discovered</span><strong id="total">—</strong></div>
+    <div><span>Online</span><strong id="online" class="green">—</strong></div>
+    <div><span>Offline</span><strong id="offline" class="red">—</strong></div>
+    <div><span>Unknown</span><strong id="unknown">—</strong></div>
+    <div><span>Reported players</span><strong id="players">—</strong></div>
+  </section>
+  <p id="warning" role="status" class="warning" hidden></p>
+  <section class="panel" aria-labelledby="directory-title">
+    <div class="section-head"><h2 id="directory-title">Server directory</h2><span id="count" class="muted" aria-live="polite"></span></div>
+    <div class="controls">
+      <label class="search">Search <input id="search" type="search" placeholder="Name, address, country, Steam ID…" autocomplete="off"></label>
+      <label>Status <select id="status"><option value="all">All statuses</option><option value="online">Online</option><option value="offline">Offline</option><option value="unknown">Unknown</option></select></label>
+      <label>Access <select id="locked"><option value="all">All servers</option><option value="false">Unlocked</option><option value="true">Locked</option><option value="unknown">Unknown</option></select></label>
+      <label>Country <select id="country"><option value="all">All countries</option></select></label>
+      <label>Sort by <select id="sort"><option value="players">Player count</option><option value="uptime">Lifetime uptime</option><option value="country">Country</option><option value="name">Name</option><option value="first_seen">First seen</option><option value="last_seen">Last online</option><option value="peak_players">Peak players</option></select></label>
+      <button id="direction" type="button" aria-label="Change sort direction">Descending ↓</button>
+    </div>
+    <div class="table-scroll"><table><thead><tr><th scope="col">Server / address</th><th scope="col">Country</th><th scope="col">Status</th><th scope="col">Access</th><th scope="col" class="num">Players</th><th scope="col" class="num">Uptime</th><th scope="col">Last online (UTC)</th></tr></thead><tbody id="servers"></tbody></table></div>
+    <p id="empty" class="muted" hidden>No matching servers.</p>
+    <p class="note">Offline and unknown servers are retained. Lock status and country are the last known values. Uptime is based on measured checks, not continuous availability.</p>
+  </section>
+  <section class="panel" aria-labelledby="history-title">
+    <div class="section-head"><div><div class="eyebrow">HISTORICAL OBSERVATIONS</div><h2 id="history-title">All servers</h2></div><button id="global" type="button">Show global history</button></div>
+    <p id="details" class="muted">Select a server name to view its history.</p>
+    <div class="ranges" aria-label="Graph time range" id="ranges"><button data-range="1" aria-pressed="false">24h</button><button data-range="7" aria-pressed="true">7d</button><button data-range="30" aria-pressed="false">30d</button><button data-range="90" aria-pressed="false">90d</button><button data-range="365" aria-pressed="false">1y</button><button data-range="all" aria-pressed="false">All time</button></div>
+    <div class="graphs"><figure><figcaption>Player count <small id="population-label"></small></figcaption><svg id="population" role="img" aria-label="Historical player count" viewBox="0 0 700 250"></svg></figure><figure><figcaption>Observed uptime <small id="uptime-label"></small></figcaption><svg id="uptime" role="img" aria-label="Historical observed uptime" viewBox="0 0 700 250"></svg></figure></div>
+    <p id="graph-note" class="note" aria-live="polite"></p>
+    <a id="download" href="data/global.json" download>Download displayed history (JSON)</a>
+  </section>
+</main>
+<footer class="wrap"><p>Unofficial community project. Not affiliated with Wurm Unlimited, its developers, or Valve. Wurm Unlimited and Steam are their respective owners’ trademarks.</p><p><a href="https://github.com/jesterjunk/wurm_unlimited_servers">Source code</a> · <a href="LICENSE.txt">AGPL-3.0-only</a> · <a href="https://github.com/jesterjunk/wurm_unlimited_servers/tree/data">Raw archive</a> · <a href="https://db-ip.com">IP Geolocation by DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</p></footer>
+</body></html>
