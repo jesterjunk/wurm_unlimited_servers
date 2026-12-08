@@ -17,6 +17,11 @@ import urllib.parse
 import urllib.request
 import uuid
 
+if __package__:
+    from . import monthly
+else:
+    import monthly
+
 APP_IDS = {366220, 402370}
 API = 'https://api.steampowered.com/IGameServersService/GetServerList/v1/'
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,7 +153,7 @@ class Geo:
             temp = None
             try:
                 request = urllib.request.Request(GEO_BASE + source + '.mmdb',
-                                                 headers={'User-Agent': 'WurmUnlimitedServerArchive/1.0.1'})
+                                                 headers={'User-Agent': 'WurmUnlimitedServerArchive/1.1.0'})
                 with urllib.request.urlopen(request, timeout=30) as r:
                     with tempfile.NamedTemporaryFile(dir=directory, delete=False) as f:
                         temp = Path(f.name)
@@ -325,13 +330,13 @@ def recent_batches(archive, now):
         day = (now - dt.timedelta(days=offset)).date().isoformat()
         path = archive / 'observations' / day[:4] / day[5:7] / (day + '.jsonl')
         compressed = path.with_suffix('.jsonl.gz')
-        opener, source = (open, path) if path.exists() else (gzip.open, compressed)
-        if source.exists():
-            with opener(source, 'rt', encoding='utf-8') as stream:
-                for line in stream:
-                    item = json.loads(line)
-                    if parse_time(item['at']) >= now - dt.timedelta(days=RECENT_DAYS):
-                        yield item
+        candidates = (path, compressed, archive / 'recent-cache' / path.name,
+                      archive / 'recent-cache' / compressed.name)
+        source = next((p for p in candidates if p.exists()), None)
+        if source is not None:
+            for item in monthly.read_day(source):
+                if parse_time(item['at']) >= now - dt.timedelta(days=RECENT_DAYS):
+                    yield item
 
 
 def compress_completed_days(archive, today):
@@ -353,14 +358,21 @@ def compress_completed_days(archive, today):
 def publish(archive, output, state, now):
     if output.resolve() == ROOT.resolve() or output.resolve() in ROOT.resolve().parents or output.resolve() == archive.resolve() or output.resolve() in archive.resolve().parents or archive.resolve() in output.resolve().parents or output.resolve() == (ROOT / 'site').resolve():
         raise ValueError('Output must be a separate generated directory')
+    if ROOT.resolve() in output.resolve().parents and output.resolve() != (ROOT / 'public').resolve():
+        raise ValueError('Inside the source tree, only public/ may be generated')
     if output.exists():
+        if not (output / '.wurm-generated').is_file():
+            raise ValueError('Refusing to replace unmarked output directory')
         shutil.rmtree(output)
     shutil.copytree(ROOT / 'site', output)
+    (output / '.wurm-generated').touch()
     shutil.copy2(ROOT / 'LICENSE', output / 'LICENSE.txt')
     repository = os.environ.get('GITHUB_REPOSITORY', '')
     if re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
         page = output / 'index.html'
         page.write_text(page.read_text(encoding='utf-8').replace('jesterjunk/wurm_unlimited_servers', repository), encoding='utf-8')
+    release_index = read_json(archive / 'release-index.json', {'version': 2, 'months': {}})
+    write_json(output / 'data' / 'archives.json', {**release_index, 'repository': repository or 'jesterjunk/wurm_unlimited_servers'})
     history = state['daily']
     recent = {sid: [] for sid in state['servers']}
     global_recent = []
@@ -390,7 +402,13 @@ def collect(archive, output, key, now=None, geo=None, discover_fn=discover, prob
     at = stamp(now)
     archive.mkdir(parents=True, exist_ok=True)
     state_path = archive / 'state.json'
+    if not state_path.exists() and ((archive / 'release-index.json').exists() or
+            any(p.is_file() for p in (archive / 'observations').rglob('*')) or
+            any(p.is_file() for p in (archive / 'recent-cache').rglob('*'))):
+        raise RuntimeError('Existing historical archive without state.json; restore state before collecting')
     state = read_json(state_path, {'version': 1, 'servers': {}, 'daily': {}, 'global_daily': {}})
+    if state.get('version') != 1 or not all(isinstance(state.get(k), dict) for k in ('servers', 'daily', 'global_daily')):
+        raise RuntimeError('Invalid archive state; refusing to reinitialize')
     registry = registry_for(state)
     advertised, errors = discover_fn(key)
     for ep, entry in sorted(advertised.items()):
@@ -408,7 +426,7 @@ def collect(archive, output, key, now=None, geo=None, discover_fn=discover, prob
         results = dict(zip(targets, executor.map(probe_fn, targets.values())))
     successful = any(r['result'] == 'online' for r in results.values())
     # Don't interpret an all-timeout run with no independent evidence as downtime.
-    reliable = successful or (not errors and not advertised)
+    reliable = successful
     observations = []
     day = at[:10]
     for sid, result in results.items():
@@ -440,10 +458,13 @@ def collect(archive, output, key, now=None, geo=None, discover_fn=discover, prob
     path = archive / 'observations' / day[:4] / day[5:7] / (day + '.jsonl')
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('a', encoding='utf-8') as f:
-        f.write(json.dumps({'at': at, 'discovery_errors': errors, 'summary': summary, 'observations': observations}, ensure_ascii=False, separators=(',', ':')) + '\n')
+        f.write(json.dumps(monthly.encode_batch({'at': at, 'discovery_errors': errors, 'summary': summary, 'observations': observations}), ensure_ascii=False, separators=(',', ':')) + '\n')
     state.update(updated_at=at, discovery_errors=errors, summary=summary)
     write_json(state_path, state)
     compress_completed_days(archive, day)
+    for cached in (archive / 'recent-cache').glob('*.jsonl*'):
+        if cached.name[:10] < (now.date() - dt.timedelta(days=8)).isoformat():
+            cached.unlink()  # Verified duplicate of a sealed month, not authoritative data.
     publish(archive, output, state, now)
     if geo:
         located = sum(bool(s['country']) for s in registry.values())

@@ -87,7 +87,7 @@ class ArchiveTest(unittest.TestCase):
         files=list((self.archive/'observations').rglob('*.jsonl.gz'))
         self.assertEqual(len(files),1)
         import gzip
-        self.assertEqual(json.loads(gzip.decompress(files[0].read_bytes()))['observations'][0]['players'],0)
+        self.assertEqual(next(u.monthly.read_day(files[0]))['observations'][0]['players'],0)
         h=json.loads((self.output/f'data/servers/{aid}.json').read_text())
         self.assertEqual([r[2] for r in h['recent']],[0,4])
 

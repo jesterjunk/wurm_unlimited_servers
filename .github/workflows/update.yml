@@ -11,8 +11,9 @@ permissions:
   contents: read
 jobs:
   collect:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
@@ -75,6 +76,36 @@ jobs:
             git commit -m "Observe servers $(date -u +'%Y-%m-%dT%H:%M:%SZ')"
             git push origin HEAD:refs/heads/data
           fi
+      - name: Seal completed UTC days and publish completed months
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/wurm-data"
+          # Daily assets are uploaded to monthly drafts; completed months are published.
+          # The just-collected observations are already pushed before this step.
+          if ! python scripts/monthly.py seal --archive "$archive"; then
+            echo '::warning::Daily archival or monthly publication failed; all original observations remain on data. Will retry.'
+            git -C "$archive" reset --hard HEAD
+            git -C "$archive" clean -fd
+          else
+            git -C "$archive" add --all
+            if ! git -C "$archive" diff --cached --quiet; then
+              old=$(git -C "$archive" rev-parse HEAD)
+              tree=$(git -C "$archive" write-tree)
+              # A parentless checkpoint bounds the reachable generated-branch history.
+              # Never tag data commits; releases target source commits instead.
+              checkpoint=$(printf 'Verified daily archive checkpoint\n' | git -C "$archive" commit-tree "$tree")
+              if git -C "$archive" push --force-with-lease="refs/heads/data:$old" origin "$checkpoint:refs/heads/data"; then
+                git -C "$archive" reset --hard "$checkpoint"
+              else
+                echo '::warning::Checkpoint push failed; original data branch preserved. Will retry.'
+                git -C "$archive" reset --hard "$old"
+                git -C "$archive" clean -fd
+              fi
+            fi
+          fi
+          python scripts/update.py --archive "$archive" --output public --build-only
       - name: Upload static site
         uses: actions/upload-pages-artifact@v4
         with:

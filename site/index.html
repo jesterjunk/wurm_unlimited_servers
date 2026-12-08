@@ -28,12 +28,12 @@
       <label>Status <select id="status"><option value="all">All statuses</option><option value="online">Online</option><option value="offline">Offline</option><option value="unknown">Unknown</option></select></label>
       <label>Access <select id="locked"><option value="all">All servers</option><option value="false">Unlocked</option><option value="true">Locked</option><option value="unknown">Unknown</option></select></label>
       <label>Country <select id="country"><option value="all">All countries</option></select></label>
-      <label>Sort by <select id="sort"><option value="players">Player count</option><option value="uptime">Lifetime uptime</option><option value="country">Country</option><option value="name">Name</option><option value="first_seen">First seen</option><option value="last_seen">Last online</option><option value="peak_players">Peak players</option></select></label>
+      <label>Sort by <select id="sort"><option value="players">Player count</option><option value="uptime">Lifetime uptime</option><option value="country">Country</option><option value="name">Name</option><option value="newest">Newest</option><option value="oldest">Oldest</option><option value="last_seen">Last online</option><option value="peak_players">Peak players</option></select></label>
       <button id="direction" type="button" aria-label="Change sort direction">Descending ↓</button>
     </div>
-    <div class="table-scroll"><table><thead><tr><th scope="col">Server / address</th><th scope="col">Country</th><th scope="col">Status</th><th scope="col">Access</th><th scope="col" class="num">Players</th><th scope="col" class="num">Uptime</th><th scope="col">Last online (UTC)</th></tr></thead><tbody id="servers"></tbody></table></div>
+    <div class="table-scroll"><table><thead><tr><th scope="col">Server / address</th><th scope="col">Country</th><th scope="col">Status</th><th scope="col">Access</th><th scope="col" class="num">Players</th><th scope="col" class="num">Uptime</th><th scope="col">First seen (UTC)</th><th scope="col">Last online (UTC)</th></tr></thead><tbody id="servers"></tbody></table></div>
     <p id="empty" class="muted" hidden>No matching servers.</p>
-    <p class="note">Offline and unknown servers are retained. Lock status and country are the last known values. Uptime is based on measured checks, not continuous availability.</p>
+    <p class="note">Offline and unknown servers are retained. Lock status and country are the last known values. Newest and Oldest use the first recorded discovery, not the last response. Uptime is based on measured checks, not continuous availability.</p>
   </section>
   <section class="panel" aria-labelledby="history-title">
     <div class="section-head"><div><div class="eyebrow">HISTORICAL OBSERVATIONS</div><h2 id="history-title">All servers</h2></div><button id="global" type="button">Show global history</button></div>
@@ -43,6 +43,11 @@
     <p id="graph-note" class="note" aria-live="polite"></p>
     <a id="download" href="data/global.json" download>Download displayed history (JSON)</a>
   </section>
+  <section class="panel" aria-labelledby="archive-title">
+    <h2 id="archive-title">Raw historical archive</h2>
+    <p id="archive-summary" class="muted">Completed UTC days are archived automatically. Monthly releases are published after month-end verification.</p>
+    <p><a href="https://github.com/jesterjunk/wurm_unlimited_servers/releases">Browse published monthly releases</a> · <a href="data/archives.json" download>Download archive index (JSON)</a></p>
+  </section>
 </main>
-<footer class="wrap"><p>Unofficial community project. Not affiliated with Wurm Unlimited, its developers, or Valve. Wurm Unlimited and Steam are their respective owners’ trademarks.</p><p><a href="https://github.com/jesterjunk/wurm_unlimited_servers">Source code</a> · <a href="LICENSE.txt">AGPL-3.0-only</a> · <a href="https://github.com/jesterjunk/wurm_unlimited_servers/tree/data">Raw archive</a> · <a href="https://github.com/sapics/ip-location-db">IP location data by sapics/ip-location-db</a> · Fallback: <a href="https://db-ip.com">IP Geolocation by DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</p></footer>
+<footer class="wrap"><p>Unofficial community project. Not affiliated with Wurm Unlimited, its developers, or Valve. Wurm Unlimited and Steam are their respective owners’ trademarks.</p><p><a href="https://github.com/jesterjunk/wurm_unlimited_servers">Source code</a> · <a href="LICENSE.txt">AGPL-3.0-only</a> · <a href="https://github.com/jesterjunk/wurm_unlimited_servers/tree/data">Working archive</a> · <a href="https://github.com/sapics/ip-location-db">IP location data by sapics/ip-location-db</a> · Fallback: <a href="https://db-ip.com">IP Geolocation by DB-IP</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</p></footer>
 </body></html>

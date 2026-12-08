@@ -15,18 +15,18 @@ function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.te
 function lock(s){return s.locked==null?'Unknown':s.locked?'Locked':'Unlocked'}
 function sortValue(s,k){return k==='country'?(s.country?country(s.country):null):k==='name'?s.name:s[k]}
 function render(){
-  const q=$('search').value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean), status=$('status').value, access=$('locked').value, region=$('country').value, key=$('sort').value;
+  const q=$('search').value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean), status=$('status').value, access=$('locked').value, region=$('country').value, choice=$('sort').value, key=['newest','oldest'].includes(choice)?'first_seen':choice;
   const rows=index.servers.filter(s=>{
-    const text=[s.name,s.ip,s.query_port,s.game_port,s.steam_id,s.country,country(s.country),...s.names,...s.addresses].join(' ').toLocaleLowerCase();
+    const text=[s.name,s.ip,address(s.ip,s.query_port),address(s.ip,s.game_port||s.query_port),s.query_port,s.game_port,s.steam_id,s.country,country(s.country),...s.names,...s.addresses].join(' ').toLocaleLowerCase();
     return q.every(x=>text.includes(x))&&(status==='all'||s.status===status)&&(access==='all'||(access==='unknown'?s.locked==null:String(s.locked)===access))&&(region==='all'||(s.country||'unknown')===region);
   }).sort((a,b)=>{
     const x=sortValue(a,key),y=sortValue(b,key);if(x==null||y==null)return x==null?(y==null?a.name.localeCompare(b.name):1):-1;
-    const v=typeof x==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true,sensitivity:'base'});return (descending?-1:1)*v||a.name.localeCompare(b.name)||a.id.localeCompare(b.id);
+    const v=typeof x==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true,sensitivity:'base'});return ((choice==='newest'||(choice!=='oldest'&&descending))?-1:1)*v||a.name.localeCompare(b.name)||a.id.localeCompare(b.id);
   });
   const frag=document.createDocumentFragment();
   for(const s of rows){
     const tr=el('tr'),name=el('td'),btn=el('button',s.name,'server-link');btn.type='button';btn.setAttribute('aria-pressed',String(s.id===selected));btn.addEventListener('click',()=>selectHistory(s.id));name.append(btn,el('span',address(s.ip,s.game_port||s.query_port)+(s.game_port?'':' (query)'),'sub'));tr.append(name,el('td',country(s.country)));
-    const st=el('td',s.status[0].toUpperCase()+s.status.slice(1),'status '+(s.status==='online'?'green':s.status==='offline'?'red':'muted'));st.title=reason[s.reason]||s.reason;tr.append(st,el('td',lock(s)),el('td',s.players==null?'—':`${fmt(s.players)} / ${fmt(s.max_players)}`,'num'),el('td',pct(s.uptime),'num'),el('td',time(s.last_seen)));frag.append(tr);
+    const st=el('td',s.status[0].toUpperCase()+s.status.slice(1),'status '+(s.status==='online'?'green':s.status==='offline'?'red':'muted'));st.title=reason[s.reason]||s.reason;tr.append(st,el('td',lock(s)),el('td',s.players==null?'—':`${fmt(s.players)} / ${fmt(s.max_players)}`,'num'),el('td',pct(s.uptime),'num'),el('td',time(s.first_seen)),el('td',time(s.last_seen)));frag.append(tr);
   }
   $('servers').replaceChildren(frag);$('count').textContent=`${fmt(rows.length)} of ${fmt(index.servers.length)} servers`;$('empty').hidden=rows.length!==0;
 }
@@ -67,8 +67,16 @@ async function refresh(){
   }catch(e){$('updated').textContent='Server data could not be loaded.';$('warning').hidden=false;$('warning').textContent='If this is a new installation, run the GitHub Actions workflow to generate the first archive.'}
 }
 for(const id of ['search','status','locked','country'])$(id).addEventListener(id==='search'?'input':'change',render);
-$('sort').addEventListener('change',()=>{descending=!['country','name'].includes($('sort').value);direction();render()});
+$('sort').addEventListener('change',()=>{descending=!['country','name','oldest'].includes($('sort').value);direction();render()});
 function direction(){$('direction').textContent=descending?'Descending ↓':'Ascending ↑'}
-$('direction').addEventListener('click',()=>{descending=!descending;direction();render()});$('global').addEventListener('click',()=>selectHistory(null));
+$('direction').addEventListener('click',()=>{if(['newest','oldest'].includes($('sort').value))$('sort').value=descending?'oldest':'newest';descending=!descending;direction();render()});$('global').addEventListener('click',()=>selectHistory(null));
 $('ranges').addEventListener('click',e=>{const btn=e.target.closest('button[data-range]');if(!btn)return;range=btn.dataset.range;for(const b of $('ranges').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b===btn));draw()});
-refresh();setInterval(refresh,300000);
+async function archiveSummary(){
+  try {
+    const archive=await get('data/archives.json');
+    const months=Object.values(archive.months||{}), days=months.flatMap(m=>Object.values(m.days||{}));
+    const published=months.filter(m=>m.published).length;
+    $('archive-summary').textContent=`${fmt(days.length)} verified archived UTC days · ${fmt(published)} published months · ${fmt(days.reduce((n,d)=>n+d.observations,0))} archived observations. The current monthly draft becomes publicly downloadable after month-end verification.`;
+  } catch(e) { /* Preserve the explanatory fallback. */ }
+}
+refresh();archiveSummary();setInterval(()=>{refresh();archiveSummary()},300000);
