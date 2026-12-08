@@ -58,13 +58,60 @@ async function selectHistory(id){
   $('history-title').textContent=s?s.name:'All servers';$('details').textContent=s?`${country(s.country)} · ${lock(s)} · first discovered ${time(s.first_seen)} UTC · last checked ${time(s.last_checked)} UTC · peak ${fmt(s.peak_players)} players`:'Population and uptime across all observed servers.';$('download').href=path;history=null;render();$('population').replaceChildren();$('uptime').replaceChildren();$('graph-note').textContent='Loading history…';
   try{const result=await get(path);if(token!==requestId)return;history=result;draw()}catch(e){if(token===requestId)$('graph-note').textContent='History unavailable. Please refresh later.'}
 }
+function duration(seconds){
+  if(!Number.isFinite(seconds)||seconds<0)return '—';
+  const s=Math.round(seconds), d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+  return d?`${d}d ${h}h`:h?`${h}h ${m}m`:m?`${m}m ${s%60}s`:`${s}s`;
+}
+let healthRowsKey=null;
+function healthView(now=Date.now()){
+  const health=index.collection_health||{}, target=health.target_seconds||300;
+  const rows=(health.collections||[]).filter(r=>Number.isFinite(Date.parse(r.at))&&Date.parse(r.at)<=now).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+  const today=rows.filter(r=>Date.parse(r.at)>=now-86400000);
+  const latest=index.updated_at?Date.parse(index.updated_at):NaN;
+  const age=(now-latest)/1000;
+  const auto=rows.filter(r=>r.trigger==='scheduled').at(-1);
+  const manual=today.filter(r=>r.trigger==='manual').length,scheduled=today.filter(r=>r.trigger==='scheduled').length;
+  const average=today.length>1?(Date.parse(today.at(-1).at)-Date.parse(today[0].at))/1000/(today.length-1):NaN;
+  const automatic=today.filter(r=>r.trigger==='scheduled');
+  const automaticAverage=automatic.length>1?(Date.parse(automatic.at(-1).at)-Date.parse(automatic[0].at))/1000/(automatic.length-1):NaN;
+  $('health-auto-average').textContent=duration(automaticAverage);
+  $('health-target').textContent=duration(target);$('health-age').textContent=duration(age);
+  $('health-average').textContent=duration(average);$('health-total').textContent=fmt(today.length);
+  $('health-scheduled').textContent=fmt(scheduled);$('health-manual').textContent=fmt(manual);
+  $('health-other').textContent=fmt(today.length-manual-scheduled);
+  $('health-last-scheduled').textContent=auto?time(auto.at):'Not recorded';
+  let message=!Number.isFinite(latest)?'No collection recorded yet.':!auto?'No scheduled collection recorded in the available seven-day history.':`Last recorded scheduled collection: ${duration((now-Date.parse(auto.at))/1000)} ago.`;
+  if(auto&&(now-Date.parse(auto.at))/1000>target*4)message+=' Scheduled collections overdue.';
+  if(Number.isFinite(age)&&age>target*4)message+=' Collection overdue: last data is more than four target intervals old.';
+  else if(Number.isFinite(age)&&age>target*2)message+=' Collection delayed: last data is more than two target intervals old.';
+  $('health-status').textContent=message;
+  const key=JSON.stringify(rows.slice(-11));
+  if(key===healthRowsKey)return;
+  healthRowsKey=key;
+  const frag=document.createDocumentFragment();
+  for(let i=rows.length-1;i>=Math.max(0,rows.length-10);i--){
+    const r=rows[i], tr=el('tr'), trigger=r.trigger||'unknown', run=el('td');
+    const label={scheduled:'Scheduled',manual:'Manual',local:'Local',other:'Other',unknown:'Unknown'}[trigger]||'Unknown';
+    if(/^[0-9]{1,24}$/.test(r.run_id||'')){
+      const a=el('a',`Run ${r.run_id}${r.run_attempt&&r.run_attempt!=='1'?` (attempt ${r.run_attempt})`:''}`);
+      const base=document.querySelector('.collection-health .section-head a').href.replace(/\/actions\/?$/,'');
+      a.href=`${base}/actions/runs/${r.run_id}`;run.append(a);
+    }else run.textContent='—';
+    tr.append(el('td',time(r.at)),el('td',label,trigger==='scheduled'?'green':''),el('td',i?duration((Date.parse(r.at)-Date.parse(rows[i-1].at))/1000):'—'),run);frag.append(tr);
+  }
+  if(!rows.length){const tr=el('tr'),td=el('td','No recent collection records available.');td.colSpan=4;tr.append(td);frag.append(tr)}
+  $('health-rows').replaceChildren(frag);
+}
 async function refresh(){
-  try{index=await get('data/index.json');$('updated').textContent=index.updated_at?`Last collection: ${time(index.updated_at)} UTC`:'Archive initialized; no collection yet.';
+  try{const previous=index.updated_at;index=await get('data/index.json');$('updated').textContent=index.updated_at?`Last collection: ${time(index.updated_at)} UTC`:'Archive initialized; no collection yet.';
     for(const k of ['total','online','offline','unknown','players'])$(k).textContent=fmt(index.summary[k]);
+    healthView();
     const age=index.updated_at?(Date.now()-Date.parse(index.updated_at))/60000:0;const notes=[];if(age>20)notes.push('Collection is stale; displayed statuses are last observed.');if(index.discovery_errors.length)notes.push('Steam discovery was incomplete during the last collection.');$('warning').hidden=!notes.length;$('warning').textContent=notes.join(' ');
+    if(previous&&previous===index.updated_at)return;
     const saved=$('country').value,codes=[...new Set(index.servers.map(s=>s.country||'unknown'))].sort((a,b)=>country(a==='unknown'?null:a).localeCompare(country(b==='unknown'?null:b)));$('country').replaceChildren(new Option('All countries','all'),...codes.map(c=>new Option(country(c==='unknown'?null:c),c)));if(codes.includes(saved))$('country').value=saved;
     await selectHistory(selected&&index.servers.some(s=>s.id===selected)?selected:null);
-  }catch(e){$('updated').textContent='Server data could not be loaded.';$('warning').hidden=false;$('warning').textContent='If this is a new installation, run the GitHub Actions workflow to generate the first archive.'}
+  }catch(e){$('warning').hidden=false;if(index.updated_at){$('warning').textContent='Refresh unsuccessful. Showing the last successfully loaded collection.';healthView()}else{$('updated').textContent='Server data could not be loaded.';$('warning').textContent='If this is a new installation, run the GitHub Actions workflow to generate the first archive.'}}
 }
 for(const id of ['search','status','locked','country'])$(id).addEventListener(id==='search'?'input':'change',render);
 $('sort').addEventListener('change',()=>{descending=!['country','name','oldest'].includes($('sort').value);direction();render()});
@@ -79,4 +126,4 @@ async function archiveSummary(){
     $('archive-summary').textContent=`${fmt(days.length)} verified archived UTC days · ${fmt(published)} published months · ${fmt(days.reduce((n,d)=>n+d.observations,0))} archived observations. The current monthly draft becomes publicly downloadable after month-end verification.`;
   } catch(e) { /* Preserve the explanatory fallback. */ }
 }
-refresh();archiveSummary();setInterval(()=>{refresh();archiveSummary()},300000);
+refresh();archiveSummary();setInterval(()=>{refresh();archiveSummary()},60000);setInterval(()=>{if(index.collection_health)healthView()},30000);

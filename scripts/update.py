@@ -4,6 +4,7 @@ import argparse
 import concurrent.futures
 import datetime as dt
 import gzip
+import hashlib
 import ipaddress
 import json
 import os
@@ -153,7 +154,7 @@ class Geo:
             temp = None
             try:
                 request = urllib.request.Request(GEO_BASE + source + '.mmdb',
-                                                 headers={'User-Agent': 'WurmUnlimitedServerArchive/1.1.0'})
+                                                 headers={'User-Agent': 'WurmUnlimitedServerArchive/1.1.1'})
                 with urllib.request.urlopen(request, timeout=30) as r:
                     with tempfile.NamedTemporaryFile(dir=directory, delete=False) as f:
                         temp = Path(f.name)
@@ -355,6 +356,36 @@ def compress_completed_days(archive, today):
         path.unlink()
 
 
+def collection_trigger(environ):
+    """Record the workflow event, not a guess inferred from the timestamp."""
+    event = environ.get('GITHUB_EVENT_NAME')
+    trigger = {'schedule': 'scheduled', 'workflow_dispatch': 'manual'}.get(event, 'other' if event else 'local')
+    result = {'trigger': trigger}
+    for field, variable in (('run_id', 'GITHUB_RUN_ID'), ('run_attempt', 'GITHUB_RUN_ATTEMPT')):
+        value = environ.get(variable, '')
+        if re.fullmatch(r'[0-9]{1,24}', value):
+            result[field] = value
+    return result
+
+
+def collection_health(batches):
+    """Small read-only rolling view; old batches without metadata remain unknown."""
+    rows = []
+    for batch in batches:
+        meta = batch.get('collection', {})
+        trigger = meta.get('trigger', 'unknown')
+        if trigger not in ('scheduled', 'manual', 'local', 'other'):
+            trigger = 'unknown'
+        row = {'at': batch['at'], 'trigger': trigger}
+        for field in ('run_id', 'run_attempt'):
+            value = meta.get(field, '')
+            if isinstance(value, str) and re.fullmatch(r'[0-9]{1,24}', value):
+                row[field] = value
+        rows.append(row)
+    return {'target_seconds': 300, 'retention_days': RECENT_DAYS,
+            'collections': sorted(rows, key=lambda r: r['at'])}
+
+
 def publish(archive, output, state, now):
     if output.resolve() == ROOT.resolve() or output.resolve() in ROOT.resolve().parents or output.resolve() == archive.resolve() or output.resolve() in archive.resolve().parents or archive.resolve() in output.resolve().parents or output.resolve() == (ROOT / 'site').resolve():
         raise ValueError('Output must be a separate generated directory')
@@ -366,6 +397,20 @@ def publish(archive, output, state, now):
         shutil.rmtree(output)
     shutil.copytree(ROOT / 'site', output)
     (output / '.wurm-generated').touch()
+    # Content-addressed assets keep cached HTML/JS/CSS versions from mixing.
+    page = output / 'index.html'
+    html = page.read_text(encoding='utf-8')
+    for filename, attribute in (('app.js', 'src'), ('style.css', 'href')):
+        asset = output / filename
+        digest = hashlib.sha256(asset.read_bytes()).hexdigest()[:20]
+        versioned = f'{asset.stem}.{digest}{asset.suffix}'
+        old = f'{attribute}="{filename}"'
+        if html.count(old) != 1:
+            raise ValueError(f'Expected exactly one reference to {filename}')
+        # Retain original paths for previously cached HTML and local tooling.
+        shutil.copy2(asset, output / versioned)
+        html = html.replace(old, f'{attribute}="{versioned}"')
+    page.write_text(html, encoding='utf-8')
     shutil.copy2(ROOT / 'LICENSE', output / 'LICENSE.txt')
     repository = os.environ.get('GITHUB_REPOSITORY', '')
     if re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
@@ -376,7 +421,9 @@ def publish(archive, output, state, now):
     history = state['daily']
     recent = {sid: [] for sid in state['servers']}
     global_recent = []
+    health_batches = []
     for batch in recent_batches(archive, now):
+        health_batches.append({k: batch[k] for k in ('at', 'collection') if k in batch})
         at = batch['at']
         for row in batch['observations']:
             recent[row['id']].append([at, row['status'], row['players']])
@@ -391,7 +438,7 @@ def publish(archive, output, state, now):
             'recent': recent[sid], 'daily': [[day, *compact(b)] for day, b in sorted(history.get(sid, {}).items())]})
     write_json(output / 'data' / 'index.json', {'version': 1, 'updated_at': state.get('updated_at'),
                 'discovery_errors': state.get('discovery_errors', []), 'summary': state.get('summary', {}),
-                'servers': rows})
+                'servers': rows, 'collection_health': collection_health(health_batches)})
     write_json(output / 'data' / 'global.json', {'recent': global_recent,
                'daily': [[day, *compact(b), b['population_sum'], b['population_n'], b['population_peak']]
                          for day, b in sorted(state['global_daily'].items())]})
@@ -458,7 +505,7 @@ def collect(archive, output, key, now=None, geo=None, discover_fn=discover, prob
     path = archive / 'observations' / day[:4] / day[5:7] / (day + '.jsonl')
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('a', encoding='utf-8') as f:
-        f.write(json.dumps(monthly.encode_batch({'at': at, 'discovery_errors': errors, 'summary': summary, 'observations': observations}), ensure_ascii=False, separators=(',', ':')) + '\n')
+        f.write(json.dumps(monthly.encode_batch({'at': at, 'collection': collection_trigger(os.environ), 'discovery_errors': errors, 'summary': summary, 'observations': observations}), ensure_ascii=False, separators=(',', ':')) + '\n')
     state.update(updated_at=at, discovery_errors=errors, summary=summary)
     write_json(state_path, state)
     compress_completed_days(archive, day)

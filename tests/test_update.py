@@ -91,6 +91,20 @@ class ArchiveTest(unittest.TestCase):
         h=json.loads((self.output/f'data/servers/{aid}.json').read_text())
         self.assertEqual([r[2] for r in h['recent']],[0,4])
 
+    def test_content_addressed_assets(self):
+        import hashlib
+        state = {'servers': {}, 'daily': {}, 'global_daily': {}}
+        u.publish(self.archive, self.output, state, T)
+        html = (self.output / 'index.html').read_text()
+        for name, attr in [('app.js', 'src'), ('style.css', 'href')]:
+            original = u.ROOT / 'site' / name
+            digest = hashlib.sha256(original.read_bytes()).hexdigest()[:20]
+            versioned = f'{original.stem}.{digest}{original.suffix}'
+            self.assertIn(f'{attr}="{versioned}"', html)
+            self.assertEqual((self.output / versioned).read_bytes(), original.read_bytes())
+        u.publish(self.archive, self.output, state, T + dt.timedelta(minutes=5))
+        self.assertEqual((self.output / 'index.html').read_text(), html)
+
     def test_empty_build(self):
         u.publish(self.archive,self.output,{'servers':{},'daily':{},'global_daily':{}},T)
         self.assertEqual(json.loads((self.output/'data/index.json').read_text())['servers'],[])

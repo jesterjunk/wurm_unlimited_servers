@@ -21,6 +21,25 @@
     <div><span>Reported players</span><strong id="players">—</strong></div>
   </section>
   <p id="warning" role="status" class="warning" hidden></p>
+  <section class="panel collection-health" aria-labelledby="health-title">
+    <div class="section-head"><h2 id="health-title">Collection health</h2><a href="https://github.com/jesterjunk/wurm_unlimited_servers/actions">Workflow history ↗</a></div>
+    <p id="health-status" class="muted" role="status">Loading collection history…</p>
+    <dl class="health-metrics">
+      <div><dt>Target interval</dt><dd id="health-target">5m</dd></div>
+      <div><dt>Last collection age</dt><dd id="health-age">—</dd></div>
+      <div><dt>Average interval (24h)</dt><dd id="health-average">—</dd></div>
+      <div><dt>Scheduled interval (24h)</dt><dd id="health-auto-average">—</dd></div>
+      <div><dt>Collections (24h)</dt><dd id="health-total">—</dd></div>
+      <div><dt>Scheduled (24h)</dt><dd id="health-scheduled">—</dd></div>
+      <div><dt>Manual (24h)</dt><dd id="health-manual">—</dd></div>
+      <div><dt>Other / unknown (24h)</dt><dd id="health-other">—</dd></div>
+      <div><dt>Last scheduled (7d, UTC)</dt><dd id="health-last-scheduled">—</dd></div>
+    </dl>
+    <details class="health-details" open><summary>Recent collections (UTC)</summary>
+      <div class="table-scroll"><table><thead><tr><th scope="col">Collected at</th><th scope="col">Trigger</th><th scope="col">Since previous</th><th scope="col">Workflow run</th></tr></thead><tbody id="health-rows"></tbody></table></div>
+    </details>
+    <p class="note">Counts cover recorded collections, not queued or failed workflow runs. Older records may have unknown triggers. The overall average includes manual runs; the scheduled interval uses only scheduled collections. GitHub schedules are best-effort; a missed collection is not server downtime.</p>
+  </section>
   <section class="panel" aria-labelledby="directory-title">
     <div class="section-head"><h2 id="directory-title">Server directory</h2><span id="count" class="muted" aria-live="polite"></span></div>
     <div class="controls">
