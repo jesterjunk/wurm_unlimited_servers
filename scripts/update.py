@@ -12,6 +12,7 @@ import re
 import shutil
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -100,30 +101,85 @@ def discover(key):
     return found, errors
 
 
+GEO_BASE = 'https://github.com/sapics/ip-location-db/releases/download/latest/'
+GEO_SOURCES = ('server-country', 'dbip-country')
+
+
 class Geo:
     def __init__(self, directory, now):
         self.reader = None
+        self.source = None
         self.directory = directory
+        period = now.strftime('%G-W%V')
         try:
             import maxminddb
             directory.mkdir(parents=True, exist_ok=True)
-            month = now.strftime('%Y-%m')
-            previous = (now.replace(day=1) - dt.timedelta(days=1)).strftime('%Y-%m')
-            for period in (month, previous):
-                path = directory / f'dbip-country-lite-{period}.mmdb'
-                try:
-                    if not path.exists():
-                        url = f'https://download.db-ip.com/free/dbip-country-lite-{period}.mmdb.gz'
-                        with urllib.request.urlopen(url, timeout=30) as r, gzip.GzipFile(fileobj=r) as gz:
-                            with tempfile.NamedTemporaryFile(dir=directory, delete=False) as f:
-                                shutil.copyfileobj(gz, f)
-                        os.replace(f.name, path)
-                    self.reader = maxminddb.open_database(str(path))
-                    break
-                except Exception as exc:
-                    print(f'Country database {period}: {type(exc).__name__}', file=sys.stderr)
         except Exception as exc:
             print(f'Country lookup unavailable: {type(exc).__name__}', file=sys.stderr)
+            return
+
+        def activate(path, source, stale=False):
+            try:
+                reader = maxminddb.open_database(str(path))
+                # Reject files that open but do not contain country records.
+                try:
+                    sample = reader.get('8.8.8.8') or {}
+                    if not re.fullmatch('[A-Z]{2}', sample.get('country', {}).get('iso_code', '')):
+                        raise ValueError('missing country data')
+                except Exception:
+                    reader.close()
+                    raise
+                self.reader, self.source = reader, source
+                print(f'Country database ready: {source} ({"older cache" if stale else period})')
+                return True
+            except Exception as exc:
+                print(f'Country database {path.name}: {type(exc).__name__}', file=sys.stderr)
+                return False
+
+        # Use a validated cache before making any network request.
+        for source in GEO_SOURCES:
+            path = directory / f'{source}-{period}.mmdb'
+            if path.exists():
+                if activate(path, source):
+                    return
+                path.unlink(missing_ok=True)
+        for source in GEO_SOURCES:
+            path = directory / f'{source}-{period}.mmdb'
+            temp = None
+            try:
+                request = urllib.request.Request(GEO_BASE + source + '.mmdb',
+                                                 headers={'User-Agent': 'WurmUnlimitedServerArchive/1.0.1'})
+                with urllib.request.urlopen(request, timeout=30) as r:
+                    with tempfile.NamedTemporaryFile(dir=directory, delete=False) as f:
+                        temp = Path(f.name)
+                        # Limit disk usage if the response is unexpectedly large.
+                        remaining = 64 * 1024 * 1024
+                        while chunk := r.read(1024 * 1024):
+                            remaining -= len(chunk)
+                            if remaining < 0:
+                                raise ValueError('country database too large')
+                            f.write(chunk)
+                os.replace(temp, path)
+                if activate(path, source):
+                    # Keep only the latest validated database; raw observations are untouched.
+                    for old in directory.glob('*.mmdb'):
+                        if old != path:
+                            old.unlink(missing_ok=True)
+                    return
+                path.unlink(missing_ok=True)
+            except Exception as exc:
+                detail = f'HTTP {exc.code}' if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+                print(f'Country database {source}: {detail}', file=sys.stderr)
+            finally:
+                if temp is not None:
+                    temp.unlink(missing_ok=True)
+        # Failed downloads must not erase the previous working dataset.
+        older = sorted(directory.glob('*.mmdb'), key=lambda p: p.stat().st_mtime, reverse=True)
+        for path in older:
+            source = next((x for x in GEO_SOURCES if path.name.startswith(x + '-')), 'DB-IP Lite')
+            if activate(path, source, stale=True):
+                return
+        print('Country lookup unavailable: no usable database', file=sys.stderr)
 
     def lookup(self, ip):
         if self.reader:
@@ -340,6 +396,11 @@ def collect(archive, output, key, now=None, geo=None, discover_fn=discover, prob
     for ep, entry in sorted(advertised.items()):
         s = match(registry, entry, at, advertised)
         s['last_advertised'] = at
+    # Backfill unknown countries even for records that are not due for probing.
+    if geo:
+        for s in registry.values():
+            if not s['country'] or s['last_advertised'] == at:
+                s['country'] = geo.lookup(s['ip']) or s['country']
     targets = {sid: (s['ip'], s['query_port']) for sid, s in registry.items()
                if due(s, now, (s['ip'], s['query_port']) in advertised)}
     # Bound UDP traffic and run duration even if the historical registry grows.
@@ -384,6 +445,9 @@ def collect(archive, output, key, now=None, geo=None, discover_fn=discover, prob
     write_json(state_path, state)
     compress_completed_days(archive, day)
     publish(archive, output, state, now)
+    if geo:
+        located = sum(bool(s['country']) for s in registry.values())
+        print(f'Country coverage: {located}/{len(registry)} records')
     print(f"Registry: {summary['total']}; checked: {summary['checked']}; online: {summary['online']}; discovery warnings: {len(errors)}")
     return state
 

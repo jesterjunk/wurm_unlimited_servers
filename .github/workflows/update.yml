@@ -25,14 +25,15 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Test collector
         run: python -m unittest discover -s tests -v
-      - name: Get current month
-        id: month
-        run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - name: Get current ISO week
+        id: week
+        run: echo "value=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: geo-cache
         with:
           path: .cache/geo
-          key: dbip-country-${{ steps.month.outputs.value }}
-          restore-keys: dbip-country-
+          key: geo-country-v2-${{ steps.week.outputs.value }}
+          restore-keys: geo-country-v2-
       - name: Open persistent archive branch
         run: |
           set -euo pipefail
@@ -51,6 +52,20 @@ jobs:
         env:
           STEAM_API_KEY: ${{ secrets.STEAM_API_KEY }}
         run: python scripts/update.py --archive "$RUNNER_TEMP/wurm-data" --output public
+      - name: Check for fresh country database
+        id: geo-ready
+        env:
+          WEEK: ${{ steps.week.outputs.value }}
+        run: |
+          if compgen -G ".cache/geo/*-$WEEK.mmdb" > /dev/null; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/save@v4
+        if: steps.geo-cache.outputs.cache-hit != 'true' && steps.geo-ready.outputs.ready == 'true'
+        continue-on-error: true
+        with:
+          path: .cache/geo
+          key: geo-country-v2-${{ steps.week.outputs.value }}
       - name: Preserve all observations before deploying
         run: |
           set -euo pipefail
