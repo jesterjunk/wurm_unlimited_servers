@@ -6,4 +6,4 @@ Website: <https://jesterjunk.github.io/wurm_unlimited_servers/>
 
 <hr>
 
-Unofficial independent community project; not affiliated with or endorsed by Wurm Unlimited, its developers, Valve, Steam or Listforge.
+Unofficial independent project; not affiliated with or endorsed by Wurm Unlimited, its developers, Valve, Steam or Listforge.
