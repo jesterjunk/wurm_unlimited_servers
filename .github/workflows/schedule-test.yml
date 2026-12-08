@@ -5,21 +5,31 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "2-57/5 * * * *"
+    - cron: "17 * * * *"
 
 permissions:
   contents: read
 
-concurrency:
-  group: schedule-diagnostic
-  cancel-in-progress: true
-
 jobs:
   diagnostic:
     runs-on: ubuntu-latest
+    timeout-minutes: 2
+
     steps:
-      - name: Verify scheduled execution
+      - name: Report triggering event
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CRON_EXPRESSION: ${{ github.event.schedule }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ACTOR: ${{ github.actor }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          echo "Event: $GITHUB_EVENT_NAME"
-          echo "Branch: $GITHUB_REF_NAME"
-          echo "Run ID: $GITHUB_RUN_ID"
+          echo "Event: $EVENT_NAME"
+          echo "Cron: $CRON_EXPRESSION"
+          echo "Branch: $BRANCH_NAME"
+          echo "Default branch: $DEFAULT_BRANCH"
+          echo "Actor: $ACTOR"
+          echo "Run ID: $RUN_ID"
+          echo "Current UTC time:"
           date -u
